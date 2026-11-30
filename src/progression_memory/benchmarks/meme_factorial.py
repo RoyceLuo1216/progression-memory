@@ -35,8 +35,7 @@ RAW=("raw_bm25","raw_dense","raw_bm25_dense","raw_bm25_dense_recency")
 POLICIES=("current","history","adaptive")
 ARMS=RAW+tuple(f"v2_{fmt}_{policy}" for fmt in ("verbose","compact")
               for policy in POLICIES)+tuple(f"wiki_{policy}" for policy in POLICIES)
-QA_ARMS=("raw_dense","raw_bm25_dense_recency","wiki_history","wiki_adaptive",
-         "v2_verbose_history","v2_compact_history","v2_compact_adaptive")
+QA_ARMS=ARMS
 QA_BUDGETS=BUDGETS
 
 
