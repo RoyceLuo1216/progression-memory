@@ -1,0 +1,79 @@
+name: Qwen 4B frozen-context QA
+on:
+  push:
+    branches: [eval/factorial-qa-final]
+    paths: ['.github/workflows/qwen4b-qa.yml','scripts/start_qwen4b.sh','scripts/run_frozen_qa.py']
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Full MEME factorial retrieval"]
+    types: [completed]
+    branches: [eval/factorial-qa-final]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    if: github.event_name != 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install huggingface_hub
+      - run: bash scripts/start_qwen4b.sh
+      - run: |
+          mkdir -p results
+          python - <<'PY'
+          import json
+          with open("results/smoke.jsonl","w") as f:
+              for b in (400,800,1600,3200,6400):
+                  context="User lives in Toronto. "+"Unrelated note. "*((b-23)//16)
+                  f.write(json.dumps(dict(episode="smoke",qid=str(b),arm="smoke",budget=b,question="Where does the user live?",context=context[:b],reference={"answer":"Toronto"}))+"\n")
+          PY
+          python scripts/run_frozen_qa.py --contexts results/smoke.jsonl --output results/smoke_answers.jsonl
+          cat results/smoke_answers.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qwen4b-smoke
+          path: |
+            results/
+            model-info.json
+            llama-revision.txt
+            llama-server.log
+  full:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: eval/factorial-qa-final
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: meme-factorial-full
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: contexts
+      - run: pip install huggingface_hub
+      - run: bash scripts/start_qwen4b.sh
+      - run: python -u scripts/run_frozen_qa.py --contexts contexts/qa_contexts.jsonl --output results/answers.jsonl --shards 16 --shard ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meme-4b-answers-${{ matrix.shard }}
+          path: |
+            results/
+            model-info.json
+            llama-revision.txt
+            llama-server.log
