@@ -1,0 +1,29 @@
+name: Full MEME factorial retrieval
+on:
+  push:
+    branches: [eval/factorial-qa-final]
+    paths: ['src/progression_memory/benchmarks/meme_factorial.py', 'tests/test_meme_factorial.py', '.github/workflows/meme-factorial.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  factorial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install -e ".[dev]" huggingface_hub sentence-transformers==3.4.1 "transformers>=4.48,<5"
+      - run: python -m pytest -q tests/test_meme_factorial.py tests/test_meme_final_hybrid.py
+      - run: python -u -m progression_memory.benchmarks.meme_factorial --qa-per-task 0 --output results/factorial
+        env:
+          OMP_NUM_THREADS: '2'
+          TOKENIZERS_PARALLELISM: 'false'
+          HF_HUB_DISABLE_XET: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meme-factorial-full
+          path: results/factorial/
