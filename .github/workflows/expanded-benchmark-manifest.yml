@@ -1,0 +1,23 @@
+name: Expanded benchmark inventory
+on:
+  push:
+    branches: [eval/oracle-retrieval-three-arm]
+    paths: ['scripts/expanded_benchmark_manifest.py', '.github/workflows/expanded-benchmark-manifest.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install -e ".[dev]" huggingface_hub
+      - run: python scripts/expanded_benchmark_manifest.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: expanded-benchmark-manifest
+          path: results/expanded_manifest.json

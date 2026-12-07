@@ -1,0 +1,60 @@
+name: Oracle QA semantic rescoring
+on:
+  push:
+    branches: [eval/oracle-retrieval-three-arm]
+    paths: ['scripts/judge_oracle_qa.py', 'scripts/summarize_oracle_qa.py', '.github/workflows/oracle-semantic-qa.yml']
+  workflow_dispatch:
+concurrency:
+  group: oracle-semantic-qa-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  judge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: oracle-qwen2b-answers-${{ matrix.shard }}
+          run-id: 47759089778
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: archived
+      - run: pip install huggingface_hub sentence-transformers==3.4.1 "transformers>=4.48,<5"
+      - run: bash scripts/start_qwen4b.sh
+      - run: python -u scripts/judge_oracle_qa.py --input archived/results/answers.jsonl --output judged/scores.jsonl
+        env:
+          OMP_NUM_THREADS: '2'
+          TOKENIZERS_PARALLELISM: 'false'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: semantic-qa-${{ matrix.shard }}
+          path: |
+            judged/
+            model-info.json
+            llama-revision.txt
+  aggregate:
+    needs: judge
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: semantic-qa-*
+          path: shards
+      - run: python scripts/summarize_oracle_qa.py --input shards --output summary.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: semantic-qa-summary
+          path: summary.json

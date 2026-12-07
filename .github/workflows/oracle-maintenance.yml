@@ -1,0 +1,23 @@
+name: Oracle maintenance cost
+on:
+  push:
+    branches: [eval/oracle-retrieval-three-arm]
+    paths: ['src/progression_memory/benchmarks/meme_oracle_maintenance.py', '.github/workflows/oracle-maintenance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  maintenance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install -e ".[dev]" huggingface_hub
+      - run: python -m progression_memory.benchmarks.meme_oracle_maintenance --output results/maintenance.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oracle-maintenance
+          path: results/maintenance.json
