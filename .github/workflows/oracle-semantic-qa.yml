@@ -2,8 +2,11 @@ name: Oracle QA semantic rescoring
 on:
   push:
     branches: [eval/oracle-retrieval-three-arm]
-    paths: ['scripts/judge_oracle_qa.py', '.github/workflows/oracle-semantic-qa.yml']
+    paths: ['scripts/judge_oracle_qa.py', 'scripts/summarize_oracle_qa.py', '.github/workflows/oracle-semantic-qa.yml']
   workflow_dispatch:
+concurrency:
+  group: oracle-semantic-qa-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
   actions: read
