@@ -1,0 +1,93 @@
+name: Expanded oracle benchmark
+on:
+  push:
+    branches: [eval/expanded-oracle-benchmark]
+    paths: ['src/progression_memory/benchmarks/expanded_oracle.py', 'tests/test_expanded_oracle.py', '.github/workflows/expanded-oracle.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install -e ".[dev]" huggingface_hub sentence-transformers==3.4.1 "transformers>=4.48,<5"
+      - run: python -m pytest -q tests/test_expanded_oracle.py tests/test_meme_oracle_three_arm.py
+      - run: python -u -m progression_memory.benchmarks.expanded_oracle --output results --episodes 1000 --shards 10 --shard ${{ matrix.shard }}
+        env:
+          OMP_NUM_THREADS: '2'
+          TOKENIZERS_PARALLELISM: 'false'
+          HF_HUB_DISABLE_XET: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: expanded-contexts-${{ matrix.shard }}
+          path: results/
+  qa:
+    needs: retrieval
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        corpus: [0,1,2,3,4,5,6,7,8,9]
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: expanded-contexts-${{ matrix.corpus }}
+          path: contexts
+      - run: pip install huggingface_hub
+      - run: bash scripts/start_qwen2b.sh
+      - run: python -u scripts/run_frozen_qa.py --contexts contexts/qa_contexts.jsonl --output results/answers.jsonl --shards 16 --shard ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: expanded-answers-${{ matrix.corpus }}-${{ matrix.shard }}
+          path: |
+            results/
+            model-info.json
+            llama-revision.txt
+  judge:
+    needs: qa
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        corpus: [0,1,2,3,4,5,6,7,8,9]
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: expanded-answers-${{ matrix.corpus }}-${{ matrix.shard }}
+          path: archived
+      - run: pip install huggingface_hub sentence-transformers==3.4.1 "transformers>=4.48,<5"
+      - run: bash scripts/start_qwen4b.sh
+      - run: python -u scripts/judge_oracle_qa.py --input archived/results/answers.jsonl --output judged/scores.jsonl
+        env:
+          OMP_NUM_THREADS: '2'
+          TOKENIZERS_PARALLELISM: 'false'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: expanded-judged-${{ matrix.corpus }}-${{ matrix.shard }}
+          path: judged/
