@@ -1,0 +1,29 @@
+name: MEME oracle three-arm retrieval
+on:
+  push:
+    branches: [eval/oracle-retrieval-three-arm]
+    paths: ['src/progression_memory/benchmarks/meme_oracle_three_arm.py', 'tests/test_meme_oracle_three_arm.py', '.github/workflows/meme-oracle-three-arm.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  retrieval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install -e ".[dev]" huggingface_hub sentence-transformers==3.4.1 "transformers>=4.48,<5"
+      - run: python -m pytest -q tests/test_meme_factorial.py tests/test_meme_final_hybrid.py tests/test_meme_oracle_three_arm.py
+      - run: python -u -m progression_memory.benchmarks.meme_oracle_three_arm --output results/oracle
+        env:
+          OMP_NUM_THREADS: '2'
+          TOKENIZERS_PARALLELISM: 'false'
+          HF_HUB_DISABLE_XET: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meme-oracle-three-arm
+          path: results/oracle/
